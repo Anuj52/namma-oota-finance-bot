@@ -72,12 +72,24 @@ def generate_pdf_report(pdf_spec: dict[str, Any], output_path: str | Path | None
     if headers and rows:
         usable_width = pdf.w - pdf.l_margin - pdf.r_margin
         col_w = usable_width / max(len(headers), 1)
+        pdf.c_margin = 2.0
+
+        # Detect numeric/currency columns for right-alignment
+        is_numeric_col: list[bool] = []
+        for col_idx in range(len(headers)):
+            sample_vals = [str(r[col_idx]).strip() for r in rows if col_idx < len(r) and str(r[col_idx]).strip()]
+            num_hits = sum(
+                1 for v in sample_vals
+                if any(ch.isdigit() for ch in v) and (v.startswith(("₹", "Rs", "-", "+")) or v.replace(",", "").replace(".", "").replace("%", "").lstrip("+-").isdigit())
+            )
+            is_numeric_col.append(bool(sample_vals) and num_hits >= len(sample_vals) / 2)
 
         pdf.set_font("Helvetica", "B", 8.5)
         pdf.set_fill_color(40, 60, 90)
         pdf.set_text_color(255, 255, 255)
-        for h in headers:
-            pdf.cell(col_w, 7, _latin1_safe(h)[:28], border=1, fill=True, align="L")
+        for col_idx, h in enumerate(headers):
+            align = "R" if is_numeric_col[col_idx] else "L"
+            pdf.cell(col_w, 7, _latin1_safe(h)[:28], border=1, fill=True, align=align)
         pdf.ln()
 
         pdf.set_font("Helvetica", "", 8.5)
@@ -90,13 +102,15 @@ def generate_pdf_report(pdf_spec: dict[str, Any], output_path: str | Path | None
                 fill = False
             for i in range(len(headers)):
                 val = row[i] if i < len(row) else ""
-                pdf.cell(col_w, 6.5, _latin1_safe(val)[:28], border=1, fill=fill, align="L")
+                align = "R" if is_numeric_col[i] else "L"
+                pdf.cell(col_w, 6.5, _latin1_safe(val)[:28], border=1, fill=fill, align=align)
             pdf.ln()
         pdf.ln(4)
 
     # Sources Note
     sources = pdf_spec.get("sources_note") or ""
     if sources:
+        pdf.set_x(pdf.l_margin)
         pdf.set_font("Helvetica", "I", 8.5)
         pdf.set_text_color(80, 80, 80)
         pdf.multi_cell(0, 5, _latin1_safe(f"Sources & Data Notes: {sources}"), new_x="LMARGIN", new_y="NEXT")
