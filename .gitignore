@@ -7,3 +7,5 @@ data/*.db
 output/*.pdf
 .pytest_cache/
 tests/last_eval_report.txt
+last_eval_report.txt
+*.log

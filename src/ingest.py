@@ -379,6 +379,7 @@ def create_finance_schema(conn: sqlite3.Connection) -> None:
             a.payout_expected,
             a.amount_received,
             a.difference,
+            ROUND(COALESCE(a.amount_received, 0) - a.payout_expected, 2) AS net_variance,
             a.status,
             a.remarks,
             b.deposit_cr AS bank_deposit_cr,

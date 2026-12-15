@@ -43,12 +43,15 @@ def test_chunk_text() -> None:
 
 
 def test_format_for_telegram() -> None:
-    raw = "### Summary\n**Koramangala** made `₹24,01,319.00` (<10% drop)."
+    raw = "### Summary\n* **Koramangala** made `₹24,01,319.00` (<10% drop).\n---\n*Note: Check with KAM*"
     html_out = format_for_telegram(raw)
     assert "<b>Summary</b>" in html_out
-    assert "<b>Koramangala</b>" in html_out
+    assert "• <b>Koramangala</b>" in html_out
     assert "<code>₹24,01,319.00</code>" in html_out
     assert "&lt;10%" in html_out
+    assert "──────────" in html_out
+    assert "<i>Note: Check with KAM</i>" in html_out
+    assert "---" not in html_out
 
 
 def test_transcribe_audio_gemini_fallback(tmp_path: Path) -> None:

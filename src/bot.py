@@ -71,10 +71,13 @@ def chunk_text(text: str, max_len: int = 3900) -> list[str]:
 
 
 def format_for_telegram(text: str) -> str:
-    """Convert Markdown bold/headers/inline-code into safe Telegram HTML."""
+    """Convert Markdown bold/italic/headers/dividers/inline-code into safe Telegram HTML."""
     escaped = html.escape(text)
+    escaped = re.sub(r"^-{3,}\s*$", "──────────", escaped, flags=re.MULTILINE)
+    escaped = re.sub(r"^\*\s+", "• ", escaped, flags=re.MULTILINE)
     escaped = re.sub(r"^#{1,6}\s+(.+)$", r"<b>\1</b>", escaped, flags=re.MULTILINE)
     escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"\*([^*\n]+?)\*", r"<i>\1</i>", escaped)
     escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
     return escaped
 
