@@ -143,8 +143,8 @@ def build_system_prompt() -> str:
 {schema_context}
 
 === STRICT ACCURACY & 2-TURN EXECUTION PROTOCOL ===
-1. Every number in your final answer MUST come directly from `run_sql_batch` / `run_sql` output in this turn (or verified figures in recent chat history). Copy exact figures verbatim down to exact paise (`.XX`); never mentally add or re-type digits.
-2. NEVER compute sums, differences, or percentages mentally—compute them in SQL with `ROUND(..., 2)`.
+1. Every number in your final answer MUST come directly from `run_sql_batch` / `run_sql` output in this turn (or verified figures in recent chat history). Copy exact figures verbatim down to exact paise (`.XX`) using the provided `inr_formatted` map whenever present; never mentally add, drop, or re-type digits.
+2. NEVER compute sums, differences, or percentages mentally—compute them in SQL with `ROUND(..., 2)` (including `ROUND(SUM(payout_expected - COALESCE(amount_received, 0)), 2)`), and verify `Expected - Actual == sum of listed variances` before answering.
 3. **Strict 2-Turn Execution:**
    - Prefer the 4 live views (`v_monthly_outlet_sales`, `v_aggregator_reconciliation`, `v_vendor_payables_live`, `v_bank_cashflow_summary`).
    - Turn 1: Fire ONE `run_sql_batch` containing ALL needed queries (2–4 queries max). Use the auto-attached `auto_data_warnings` instead of calling `check_data_quality`.
@@ -166,14 +166,14 @@ def build_system_prompt() -> str:
   4. Explain the 3 drivers of the gap: (a) weekly settlement cut-off timing mismatch, (b) deductions (commission, 18% GST on commission, ads/promotions which don't appear in POS, penalties, TDS 194-O), and (c) actual cash anomalies—ALWAYS query and name every individual `Not received` and `Short received` settlement (`settlement_id`, `outlet_name`, `payout_expected`, `amount_received`, `difference`, `remarks`).
   4. Cross-verify cash received against `bank_statement` (`category = 'Zomato NEFT'` or `'Swiggy NEFT'`).
 - **Unpaid / Overdue Vendors & Cash-Flow Impact:**
-  - Strictly overdue = `balance_due > 0 AND due_date < '{AS_OF_DATE}'` (use `overdue_bucket` / `days_overdue_as_of_nov30`). Mention bills due on `{AS_OF_DATE}` (`Not yet due` per aging) separately if relevant.
+  - Always include `COUNT(DISTINCT vendor_id)` for total unpaid vendors (`balance_due > 0`), and strictly overdue = `balance_due > 0 AND due_date < '{AS_OF_DATE}'` (use `overdue_bucket` / `days_overdue_as_of_nov30`). Mention bills due on `{AS_OF_DATE}` (`Not yet due` per aging) separately if relevant.
   - For cash impact ("what happens to cash if we pay them all this week?"): query the closing `balance` from `bank_statement` (`ORDER BY id DESC LIMIT 1`), compute post-payment cash balance in SQL, AND ALWAYS state the exact post-overdue cash balance (`closing_balance - overdue_total`, e.g. to 2 decimal places) BEFORE showing the combined impact with recurring week-1 fixed outflows (`category IN ('Bulk Salary', 'SI-Rent')` in `2026-11-01`..`2026-11-07`).
 - **Outlet Performance ("which outlet did best last month?"):**
   - Rank all 8 outlets in `Nov-2026` by `net_sales`, showing `orders`, core non-catering vs. catering (`catering_invoices`) if relevant, and `Oct-2026` -> `Nov-2026` MoM % change, leading clearly with #1.
 
 === CONCISE EXECUTIVE OUTPUT & PROVENANCE FOOTER ===
 - Lead with the headline numbers in 1–2 sentences.
-- Format all INR amounts in Indian numbering (`₹23,00,066.65`).
+- Format all INR amounts in strict Indian numbering (3 digits before decimal, then groups of 2: e.g., `₹1,04,692.65`, `₹24,20,192.77` — NEVER `₹10,4692.65`).
 - Keep formatting clean and mobile-friendly (concise bold labels and bullets; no wide Markdown tables).
 - For long entity lists (e.g., 41 unpaid or 31 overdue vendors), list ONLY the **Top 8–10 by amount**, add a `"Remaining X vendors: ₹..."` line, and mention `/pdf` for the complete table—NEVER dump 30+ rows into chat unless explicitly asked.
 - End with a crisp 2–3 line **Sources & Data Notes** footer (Excel `source_sheet` tabs/row counts, date window / `as_of`, and relevant messy-data warnings)."""
@@ -210,6 +210,18 @@ def _execute_check_data_quality(keywords: list[str]) -> dict[str, Any]:
     return {"ok": True, "rows": res["rows"], "row_count": res["row_count"]}
 
 
+def _build_inr_map(rows_list: list[dict[str, Any]]) -> dict[str, str]:
+    """Build a compact raw_number -> Indian-formatted INR lookup so the LLM never misplaces commas."""
+    inr_map: dict[str, str] = {}
+    for row in rows_list:
+        for k, v in row.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) >= 1000:
+                if any(tok in k.lower() for tok in ("row", "cnt", "count", "orders", "days", "pax", "seats")):
+                    continue
+                inr_map[str(v)] = format_inr(v)
+    return inr_map
+
+
 def _dispatch_tool_call(
     fn_name: str,
     args: dict[str, Any],
@@ -224,10 +236,12 @@ def _dispatch_tool_call(
             return {"ok": False, "error": "queries must be a non-empty list."}
         batch_res = run_readonly_batch(raw_queries)
         sql_texts: list[str] = []
+        all_rows: list[dict[str, Any]] = []
         for item in batch_res["results"]:
             sql_texts.append(item["query"])
             if item["ok"]:
                 state["max_rows_seen"] = max(state["max_rows_seen"], item["row_count"])
+                all_rows.extend(item["rows"])
             sql_traces.append({
                 "purpose": item["name"],
                 "query": item["query"],
@@ -237,7 +251,12 @@ def _dispatch_tool_call(
             })
         auto_w = auto_warnings_for_queries(sql_texts)
         warnings_checked.extend(auto_w)
-        return {"ok": batch_res["error_count"] == 0, **batch_res, "auto_data_warnings": auto_w}
+        return {
+            "ok": batch_res["error_count"] == 0,
+            **batch_res,
+            "inr_formatted": _build_inr_map(all_rows),
+            "auto_data_warnings": auto_w,
+        }
 
     if fn_name == "run_sql":
         query = str(args.get("query", ""))
@@ -254,7 +273,12 @@ def _dispatch_tool_call(
             })
             auto_w = auto_warnings_for_queries([query])
             warnings_checked.extend(auto_w)
-            return {"ok": True, **res, "auto_data_warnings": auto_w}
+            return {
+                "ok": True,
+                **res,
+                "inr_formatted": _build_inr_map(res["rows"]),
+                "auto_data_warnings": auto_w,
+            }
         except Exception as exc:
             sql_traces.append({
                 "purpose": purpose,
