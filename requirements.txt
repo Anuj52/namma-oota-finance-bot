@@ -1,0 +1,9 @@
+pandas
+openpyxl
+python-dotenv
+pytest
+python-telegram-bot
+openai
+google-genai
+groq
+fpdf2
