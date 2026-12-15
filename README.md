@@ -1,9 +1,10 @@
-# Namma Oota Kitchens — Conversational Finance Assistant
+# Namma Oota Finance Assistant (`namma-oota-finance-bot`)
 
 An accurate, auditable, zero-hallucination AI finance assistant for **Namma Oota Kitchens Pvt Ltd** (8 Bengaluru outlets `BLR01`–`BLR08` + Central Kitchen `CK` & Staff Canteen, covering **1 Sep 2026 – 30 Nov 2026**).
 
-- **Live Telegram Bot:** `https://t.me/<your_bot_username>` *(replace with your BotFather handle after deploying)*
-- **Demo Video:** `<your_demo_video_link>` *(replace with walkthrough link)*
+- **Live Telegram Bot:** `https://t.me/<your_bot_username>` *(replace with your BotFather handle)*
+- **Demo Video:** `<demo_video_link>` *(replace with walkthrough link)*
+- **GitHub Repo:** `https://github.com/Anuj52/namma-oota-finance-bot`
 
 ---
 
