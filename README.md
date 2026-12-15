@@ -2,7 +2,7 @@
 
 An accurate, auditable, zero-hallucination AI finance assistant for **Namma Oota Kitchens Pvt Ltd** (8 Bengaluru outlets `BLR01`–`BLR08` + Central Kitchen `CK` & Staff Canteen, covering **1 Sep 2026 – 30 Nov 2026**).
 
-- **Live Telegram Bot:** `https://t.me/<your_bot_username>` *(replace with your BotFather handle)*
+- **Live Telegram Bot:** `https://t.me/namma_oota_finance_bot` (`@namma_oota_finance_bot`)
 - **Demo Video:** `<demo_video_link>` *(replace with walkthrough link)*
 - **GitHub Repo:** `https://github.com/Anuj52/namma-oota-finance-bot`
 
